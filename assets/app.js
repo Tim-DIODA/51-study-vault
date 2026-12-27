@@ -18,6 +18,7 @@
     last: loadLast(),
     searchIndex: [],
     searchType: 'all',
+    resourceFilter: 'all',
     searchResults: [],
     searchActive: 0,
     searchBuilt: false,
@@ -1026,10 +1027,9 @@
   }
 
   // ────────────────────────────── Resources page ──────────────────────────────
-  function renderResources() {
-    const resources = state.vault.resources;
-    const iconLabel = { pdf: 'PDF', doc: 'DOC', zip: 'ZIP' };
-    const cards = resources.map((r) => `<article class="resource-card" data-kind="${esc(r.kind)}">
+  function resourceCardHtml(r, iconLabel) {
+    const isLarge = (r.size || 0) > 50 * 1024 * 1024;
+    return `<article class="resource-card ${isLarge ? 'is-large' : ''}" data-kind="${esc(r.kind)}" data-resource-group="${esc(r.group || '')}" data-resource-card>
       <div class="resource-card__top">
         <span class="resource-icon">${esc(iconLabel[r.kind] || 'FILE')}</span>
         <span class="resource-tag">${esc(r.tag)}</span>
@@ -1038,7 +1038,46 @@
       <h2>${esc(r.title)}</h2>
       <p>${esc(r.desc)}</p>
       <div class="resource-card__foot"><span class="resource-card__size">${formatBytes(r.size)} · 解锁后本地解密</span><button type="button" class="btn btn--outline btn--small" data-download="${esc(r.id)}">解密下载</button></div>
-    </article>`).join('');
+    </article>`;
+  }
+
+  function applyResourceFilter() {
+    const filter = state.resourceFilter || 'all';
+    for (const btn of document.querySelectorAll('[data-resource-filter]')) {
+      const active = btn.dataset.resourceFilter === filter;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+    for (const group of document.querySelectorAll('[data-resource-group]')) {
+      group.hidden = filter !== 'all' && group.dataset.resourceGroup !== filter;
+    }
+  }
+
+  function renderResources() {
+    const resources = state.vault.resources;
+    const groups = state.vault.meta.resourceGroups || [];
+    const iconLabel = { pdf: 'PDF', doc: 'DOC', zip: 'ZIP', ppt: 'PPT', pptx: 'PPT', xlsx: 'XLS' };
+    const totalBytes = resources.reduce((sum, r) => sum + (Number(r.size) || 0), 0);
+    const filterTabs = [
+      `<button type="button" class="filter-tab ${state.resourceFilter === 'all' ? 'is-active' : ''}" data-resource-filter="all" aria-pressed="${state.resourceFilter === 'all'}">全部 <span>${resources.length}</span></button>`,
+      ...groups.map((g) => {
+        const count = resources.filter((r) => r.group === g.id).length;
+        return `<button type="button" class="filter-tab ${state.resourceFilter === g.id ? 'is-active' : ''}" data-resource-filter="${esc(g.id)}" aria-pressed="${state.resourceFilter === g.id}">${esc(g.short)} <span>${count}</span></button>`;
+      }),
+    ].join('');
+    const sections = groups.map((g) => {
+      const items = resources
+        .filter((r) => r.group === g.id)
+        .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+      return `<section class="resource-group" data-resource-group="${esc(g.id)}">
+        <div class="group-head">
+          <span class="group-head__index">${esc(g.index)}</span>
+          <div class="group-head__text"><h2>${esc(g.label)}</h2><p>${esc(g.desc)}</p></div>
+          <span class="group-head__range">${items.length} FILES</span>
+        </div>
+        <div class="resource-grid">${items.map((r) => resourceCardHtml(r, iconLabel)).join('')}</div>
+      </section>`;
+    }).join('');
     const local = state.vault.localOnly.map((item) => `<li><strong>${esc(item.name)}</strong><span>${esc(item.note)}</span></li>`).join('');
     return {
       html: `<div class="page">
@@ -1046,22 +1085,23 @@
           <div>
             <p class="eyebrow eyebrow--light">LIBRARY <span>/</span> DOWNLOADABLE</p>
             <h1>把原始资料，<br>放进<em>资料匣。</em></h1>
-            <p>报告终稿、最终工程、13 章课件与硬件手册都在这里。它们和笔记一起加密，只有解锁之后，才会在浏览器里还原成可下载的文件。</p>
-            <span class="resources-hero__note"><i></i>先解密，后下载 · 不会把口令发到服务器</span>
+            <p>13 章原始课件、报告终稿与历史版本、五个阶段的工程包、任务模板、开发板原理图和芯片手册，按来源整理在同一个地方。它们和笔记一起加密，只有解锁之后，才会在浏览器里还原成可下载的文件。</p>
+            <span class="resources-hero__note"><i></i>${resources.length} 份资料 · ${formatBytes(totalBytes)} · 先解密后下载</span>
           </div>
           <div class="resource-hero-icon"><span>↓</span></div>
         </section>
 
         <div class="section-head section-head--tight">
-          <div><span class="section-label">FILES</span><h2>${resources.length} 份文件</h2></div>
+          <div><span class="section-label">COURSE MATERIALS</span><h2>把文件夹里的资料，变成可检索的资料库</h2></div>
           <span class="chip chip--lime">全部随密文保存</span>
         </div>
-        <div class="resource-grid">${cards}</div>
+        <nav class="filter-tabs resource-filters" aria-label="按资料类型筛选">${filterTabs}</nav>
+        <div class="resource-groups">${sections}</div>
 
         <div class="resource-info">
           <section class="info-card">
             <h2>还留在本地</h2>
-            <p>网站只带了最常用的一部分，避免把整个课程目录都传上去。</p>
+            <p>重复文件和不属于课程内容的工具链没有上传。</p>
             <ul class="local-list">${local}</ul>
           </section>
           <section class="info-card privacy-card">
@@ -1074,7 +1114,7 @@
       activeNav: 'resources',
       crumb: '资料匣',
       title: '资料匣',
-      after: null,
+      after: () => applyResourceFilter(),
     };
   }
 
@@ -1122,7 +1162,7 @@
       else if (parts[0] === 'chapter') view = renderChapter(Number(parts[1]), query);
       else if (parts[0] === 'project') view = renderProject();
       else if (parts[0] === 'code') view = renderCode(parts.length > 1 ? parts.slice(1).join('/') : null);
-      else if (parts[0] === 'resources') view = renderResources();
+      else if (parts[0] === 'resources') { state.resourceFilter = 'all'; view = renderResources(); }
       else view = notFoundView('找不到这个页面');
     } catch (err) {
       console.error(err);
@@ -1331,9 +1371,10 @@
         text: `${file.desc} ${file.code}`, route: `#/code/${encodeURIComponent(file.name)}`, weight: 4.5,
       });
     }
+    const resourceGroupLabels = Object.fromEntries((v.meta.resourceGroups || []).map((group) => [group.id, group.label]));
     for (const r of v.resources) {
       addIndex(items, {
-        type: 'resource', title: r.title, context: `资料 · ${r.tag}`,
+        type: 'resource', title: r.title, context: `资料 · ${resourceGroupLabels[r.group] || r.tag}`,
         text: `${r.desc} ${r.filename}`, route: '#/resources', weight: 3.5,
       });
     }
@@ -1544,6 +1585,12 @@
 
     // slide scrollspy links and other main actions
     els.main.addEventListener('click', (event) => {
+      const resourceTab = event.target.closest('[data-resource-filter]');
+      if (resourceTab) {
+        state.resourceFilter = resourceTab.dataset.resourceFilter;
+        applyResourceFilter();
+        return;
+      }
       const scrollBtn = event.target.closest('[data-scroll]');
       if (scrollBtn) {
         event.preventDefault();
