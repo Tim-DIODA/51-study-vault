@@ -1,0 +1,19 @@
+{
+  "name": "51号研习室 · 私人学习库",
+  "short_name": "51研习室",
+  "description": "单片机原理与应用私人学习库，内容在浏览器内解密。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2ede1",
+  "theme_color": "#10231c",
+  "icons": [
+    {
+      "src": "./assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
