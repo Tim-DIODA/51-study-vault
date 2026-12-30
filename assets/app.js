@@ -201,6 +201,7 @@
       state.key = opened.key;
       state.vault = payload;
       state.progress = loadProgress();
+      finals.open();
       state.last = loadLast();
       state.searchIndex = [];
       state.searchBuilt = false;
@@ -209,6 +210,7 @@
       els.passphrase.value = '';
       unlocked = true;
       showApp();
+      updateSidebarProgress();
       if (!location.hash || location.hash === '#') history.replaceState(null, '', '#/');
       handleRoute();
       els.main.focus({ preventScroll: true });
@@ -238,11 +240,18 @@
     closeSidebar();
     if (state.scrollObserver) { state.scrollObserver.disconnect(); state.scrollObserver = null; }
     state.key = null;
+    finals.close();
     state.vault = null;
     state.searchIndex = [];
     state.searchBuilt = false;
     state.searchResults = [];
     state.searchType = 'all';
+    els.searchInput.value = '';
+    els.searchResults.replaceChildren();
+    els.searchFilters.replaceChildren();
+    els.searchMeta.textContent = '输入关键词开始搜索';
+    els.toast.textContent = '';
+    els.toast.classList.remove('is-show');
     state.lastActivity = Date.now();
     els.main.innerHTML = '';
     els.appShell.hidden = true;
@@ -549,7 +558,6 @@
     const circumference = 2 * Math.PI * radius;
     const offset = circumference * (1 - pct);
     const last = lastTarget();
-    const startLabel = last ? '继续上次学习' : '从第 1 章开始';
     const targetHash = last ? last.hash : '#/chapter/1';
     const targetLabel = last ? last.label : `第 1 章 · ${chapters[0].title}`;
     const dateLabel = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
@@ -559,11 +567,11 @@
       <section class="dash-hero">
         <div class="dash-hero__copy">
           <p class="eyebrow eyebrow--light">STUDY DESK <span>/</span> ${esc(dateLabel)}</p>
-          <h1>${esc(greeting())}，${esc(meta.owner)}。<br><em>今晚从哪一章开始？</em></h1>
-          <p class="dash-hero__lede">把今天的一点理解，放进你的 51 号实验室。笔记、课件原文、课设源码和资料，都已经在同一个地方等你。</p>
+          <h1>${esc(greeting())}，${esc(meta.owner)}。<br><em>单片机期末复习</em></h1>
+          <p class="dash-hero__lede">${esc(state.vault.finals.schedule)} · ${esc(state.vault.finals.location)}</p>
           <div class="hero-actions">
-            <a class="btn btn--lime" href="${esc(targetHash)}"><span>${esc(startLabel)}</span>${iconArrow()}</a>
-            <button type="button" class="btn btn--ghost" data-action="random-chapter">随机翻一章</button>
+            <a class="btn btn--lime" href="#/finals">期末复习中心 ${iconArrow()}</a>
+            <a class="btn btn--ghost" href="#/finals/practice">分题型练习</a>
           </div>
         </div>
         <div class="dash-hero__progress">
@@ -578,10 +586,11 @@
         </div>
       </section>
 
+      ${finals.dashboard()}
       <div class="dashboard-grid">
         <div>
           <div class="section-head">
-            <div><span class="section-label">LEARNING PATH</span><h2>一条从“看懂”到“做出来”的路</h2></div>
+            <div><span class="section-label">LEARNING PATH</span><h2>课程进度</h2></div>
             <a class="text-link" href="#/chapters">全部 ${total} 章 ${iconArrow()}</a>
           </div>
           <div class="path-grid">
@@ -731,6 +740,7 @@
 
       <div class="chapter-layout">
         <div class="chapter-content">
+          ${finals.chapterLinks(ch.num)}
           <section class="objective-card" aria-label="学习目标">
             <h2>读完这一章，你应该能</h2>
             <ul class="objective-list">${ch.objectives.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>
@@ -1158,6 +1168,7 @@
     let view;
     try {
       if (!parts.length) view = renderDashView();
+      else if (parts[0] === 'finals') view = finals.render(parts[1], query);
       else if (parts[0] === 'chapters') view = renderChaptersView(parts[1]);
       else if (parts[0] === 'chapter') view = renderChapter(Number(parts[1]), query);
       else if (parts[0] === 'project') view = renderProject();
@@ -1173,7 +1184,7 @@
     if (view.after) {
       try { view.after(); } catch (err) { console.error(err); }
     }
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
   function renderDashView() {
@@ -1294,6 +1305,7 @@
   // ────────────────────────────── Search ──────────────────────────────
   const SEARCH_TYPES = [
     { id: 'all', label: '全部' },
+    { id: 'finals', label: '期末' },
     { id: 'chapter', label: '章节' },
     { id: 'section', label: '笔记' },
     { id: 'slide', label: '课件' },
@@ -1312,6 +1324,7 @@
     if (state.searchBuilt) return;
     const items = [];
     const v = state.vault;
+    finals.search(item => addIndex(items, item));
 
     for (const ch of v.chapters) {
       const chapterText = [
@@ -1601,10 +1614,7 @@
       const actionEl = event.target.closest('[data-action]');
       if (actionEl) {
         const action = actionEl.dataset.action;
-        if (action === 'random-chapter') {
-          const n = Math.floor(Math.random() * state.vault.chapters.length) + 1;
-          navigateHash(`#/chapter/${n}`);
-        } else if (action === 'toggle-complete') {
+        if (action === 'toggle-complete') {
           toggleChapterDone(actionEl.dataset.chapter);
         } else if (action === 'copy-code') {
           handleCopyCode(actionEl);
@@ -1697,6 +1707,8 @@
       if (state.vault && Date.now() - state.lastActivity > IDLE_MS) lockApp('idle');
     }, 15000);
   }
+
+  const finals = createFinals({ state, main: els.main, esc, mdToHtml, chapterByNum, navigateHash, handleRoute, showToast, saveProgress });
 
   function init() {
     if (!els.lockScreen || !els.appShell) return;
