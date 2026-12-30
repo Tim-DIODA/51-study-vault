@@ -572,6 +572,7 @@
           <div class="hero-actions">
             <a class="btn btn--lime" href="#/finals">期末复习中心 ${iconArrow()}</a>
             <a class="btn btn--ghost" href="#/finals/practice">分题型练习</a>
+            <a class="btn btn--ghost" href="#/finals/diagrams">交互图解</a>
           </div>
         </div>
         <div class="dash-hero__progress">

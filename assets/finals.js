@@ -2,17 +2,20 @@
 'use strict';
 function createFinals({ state, main, esc, mdToHtml, chapterByNum, navigateHash, handleRoute, showToast, saveProgress }) {
   const base = '#/finals';
-  const tabs = { overview: '考点总览', practice: '专项练习', mock: '模拟考试', timer: '定时计算', slides: '复习课件' };
+  const tabs = { overview: '考点总览', diagrams: '图解', practice: '专项练习', mock: '模拟考试', timer: '定时计算', slides: '复习课件' };
+  const diagrams = createDiagrams(main, esc);
   let data, progress, drafts, clock, current;
 
   function open() {
     data = state.vault.finals;
+    diagrams.open(data.diagrams);
     progress = state.progress.finals ??= { checked: [], scores: {}, mock: null };
     drafts = {};
     clock = setInterval(tick, 1000);
   }
 
   function close() {
+    diagrams.close();
     clearInterval(clock);
     data = progress = drafts = current = null;
   }
@@ -45,10 +48,12 @@ function createFinals({ state, main, esc, mdToHtml, chapterByNum, navigateHash, 
     const topic = data.topics.find(t => t.chapters.includes(num));
     if (!topic) return '';
     return `<div class="final-chapter"><b>期末复习</b>${link(topicLink(topic), topic.title)}
-      ${link(`${base}/practice?topic=${topic.id}`, '本章练习')}</div>`;
+      ${link(`${base}/practice?topic=${topic.id}`, '本章练习')}
+      ${diagrams.links(d => d.chapter === num || (num === 4 && d.id === 'P3'))}</div>`;
   }
 
   function search(add) {
+    diagrams.search(add);
     for (const t of data.topics) {
       add({ type: 'finals', title: t.title, context: '期末 · 考点', text: t.md, route: topicLink(t), weight: 10 });
     }
@@ -75,6 +80,7 @@ function createFinals({ state, main, esc, mdToHtml, chapterByNum, navigateHash, 
         <div class="final-actions">
           ${link(`${base}/practice${next ? '?q=' + next.id : ''}`, completed ? '继续练习' : '开始练习', 'lime')}
           ${link(`${base}/mock`, '模拟考试', 'ghost')}
+          ${link(`${base}/diagrams`, '交互图解', 'ghost')}
         </div>
       </div>
       <div class="final-meter">
@@ -119,6 +125,7 @@ function createFinals({ state, main, esc, mdToHtml, chapterByNum, navigateHash, 
         const range = start === end ? start : start + '–' + end;
         return link(slideLink(deck, start), `${deck.title} · 第 ${range} 页`);
       }).join('')}</div>
+      <div class="final-actions diagram-links">${diagrams.links(d => d.topic === t.id)}</div>
       <div class="md">${mdToHtml(t.md)}</div>
       <div class="final-actions">
         ${t.chapters.map(n => link(`#/chapter/${n}`, `站内第 ${n} 章 · ${chapterByNum(n).title}`)).join('')}
@@ -369,13 +376,14 @@ function createFinals({ state, main, esc, mdToHtml, chapterByNum, navigateHash, 
     const views = {
       overview, practice: () => practice(query), mock: () => mockView(query),
       slides: () => slides(query), timer: calculator, topic: () => topicView(query.id),
+      diagrams: () => diagrams.render(query.id),
     };
     const nav = Object.entries(tabs).map(([key, title]) =>
       `<a href="${key === 'overview' ? base : base + '/' + key}"${key === active ? ' aria-current="page"' : ''}>${title}</a>`).join('');
     return {
       html: `<div class="page finals"><nav class="final-nav" aria-label="期末复习">${nav}</nav>${views[tab === 'topic' ? tab : active]()}</div>`,
       activeNav: 'finals', crumb: tabs[active], title: tabs[active],
-      after: active === 'timer' ? calculate : null,
+      after: active === 'timer' ? calculate : active === 'diagrams' ? diagrams.afterRender : null,
     };
   }
 
